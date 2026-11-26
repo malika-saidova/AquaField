@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AquaField — dala bo'yicha aqlli sug'orish</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💧</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1 class="brand">AquaField<small>Har bir dala uchun: qachon, qancha suv berish va sho'rlanish hosilni qancha kamaytirishi — sun'iy yo'ldosh, ob-havo va sensor ma'lumotlari asosida.</small></h1>
+    <div class="status" id="status" aria-live="polite"></div>
+  </header>
+
+  <div class="grid">
+    <section class="panel" aria-labelledby="mapTitle">
+      <h2 id="mapTitle">Dalalar xaritasi</h2>
+      <p class="sub" id="mapHint">Dalani tanlang yoki «Yangi dala chizish» orqali o'z dalangizni belgilang.</p>
+      <div class="maptools">
+        <button class="btn small" id="drawBtn" type="button">Yangi dala chizish</button>
+        <button class="btn small" id="finishBtn" type="button" hidden>Tugatish</button>
+        <button class="btn small ghost" id="cancelBtn" type="button" hidden>Bekor qilish</button>
+        <div class="seg" role="group" aria-label="Sun'iy yo'ldosh qatlami">
+          <button type="button" data-layer="none" aria-pressed="true">Tasvir</button>
+          <button type="button" data-layer="ndvi" aria-pressed="false">NDVI</button>
+          <button type="button" data-layer="si" aria-pressed="false">Sho'r indeksi</button>
+          <button type="button" data-layer="ece" aria-pressed="false" id="eceLayerBtn" hidden>ECe</button>
+        </div>
+      </div>
+      <div id="lmap" role="application" aria-label="Sun'iy yo'ldosh xaritasi"></div>
+      <div class="legend" id="legend"></div>
+      <div class="chips" id="fieldList" aria-label="Dalalar ro'yxati"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="formTitle">
+      <h2 id="formTitle">Dala parametrlari</h2>
+      <p class="sub" id="fieldMeta">—</p>
+      <div class="form">
+        <label class="full">Dala nomi
+          <input id="fname" type="text" maxlength="60"></label>
+        <label>Ekin
+          <select id="crop"></select></label>
+        <label>Tuproq turi
+          <select id="soil"></select></label>
+        <label>Hozirgi sug'orish usuli
+          <select id="method"></select></label>
+        <label>Maydon, ga
+          <input id="area" type="text" readonly></label>
+        <label>Tuproq sho'rligi ECe, dS/m
+          <input id="ece" type="number" min="0" step="0.1"></label>
+        <label>Suv sho'rligi ECw, dS/m
+          <input id="ecw" type="number" min="0" step="0.1"></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn small" id="satBtn" type="button">Sun'iy yo'ldosh tahlili</button>
+        <button class="btn small ghost" id="eceFromSat" type="button" hidden>ECe ni sun'iy yo'ldoshdan olish</button>
+        <button class="btn small ghost danger" id="delBtn" type="button">Dalani o'chirish</button>
+      </div>
+      <p class="note" id="satMsg"></p>
+      <div id="saltBox"></div>
+    </section>
+  </div>
+
+  <section class="panel now" aria-labelledby="nowTitle">
+    <div class="nowgrid">
+      <div>
+        <h2 id="nowTitle">Bugungi qaror</h2>
+        <div class="decision" id="decision">—</div>
+        <p class="note" id="decisionNote"></p>
+      </div>
+      <div>
+        <h3 class="h3">16 kunlik prognoz</h3>
+        <div class="chartbox"><svg id="fchart" viewBox="0 0 520 170" role="img" aria-label="Ob-havo prognozi grafigi"></svg></div>
+      </div>
+      <div>
+        <h3 class="h3">Tuproq sensori</h3>
+        <div id="sensorBox" class="note">—</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="kpis" aria-live="polite">
+    <div class="kpi"><div class="v water" id="kNeed">—</div><div class="l">mavsumda ekinning suv ehtiyoji (ETc)</div></div>
+    <div class="kpi"><div class="v warn" id="kNow">—</div><div class="l">hozirgi usulda daladan olinadigan suv</div></div>
+    <div class="kpi"><div class="v good" id="kSave">—</div><div class="l">tomchilatishga o'tilsa tejaladi</div></div>
+    <div class="kpi"><div class="v" id="kYield">—</div><div class="l">sho'rlanish sababli hosil yo'qotish</div></div>
+  </div>
+  <p class="note" id="climateSrc" style="margin-top:8px"></p>
+
+  <div class="two">
+    <section class="panel" aria-labelledby="chartTitle">
+      <h2 id="chartTitle">Tuproq namligi va sug'orish kunlari</h2>
+      <p class="sub">Chiziq — tuproqdan sarflangan suv (mm). Uzuq chiziqqa yetganda ekin stress oladi — shu kuni sug'orish kerak.</p>
+      <div class="chartbox"><svg id="chart" viewBox="0 0 720 300" role="img" aria-label="Tuproq namligi grafigi"></svg></div>
+    </section>
+    <section class="panel" aria-labelledby="cmpTitle">
+      <h2 id="cmpTitle">Usullar taqqoslovi</h2>
+      <p class="sub">Bir mavsum, butun maydon uchun</p>
+      <table class="compare" id="compare"></table>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:24px" aria-labelledby="ecoTitle">
+    <h2 id="ecoTitle">Iqtisodiy samara</h2>
+    <p class="sub">Boshlang'ich qiymatlar taxminiy — xo'jalikning haqiqiy ko'rsatkichlarini kiriting.</p>
+    <div class="form four">
+      <label>1 m³ suv narxi, so'm<input id="eWater" type="number" min="0" step="10"></label>
+      <label>Tomchilatish tizimi, so'm/ga<input id="eDrip" type="number" min="0" step="1000000"></label>
+      <label>Davlat subsidiyasi, %<input id="eSub" type="number" min="0" max="100" step="5"></label>
+      <label>Tomchilatishda hosil oshishi, %<input id="eGain" type="number" min="0" max="100" step="1"></label>
+      <label>Hosildorlik, t/ga<input id="eYield" type="number" min="0" step="0.1"></label>
+      <label>Mahsulot narxi, so'm/t<input id="ePrice" type="number" min="0" step="100000"></label>
+    </div>
+    <div class="ecogrid" id="ecoOut"></div>
+  </section>
+
+  <section class="panel" style="margin-top:24px" aria-labelledby="schedTitle">
+    <div class="row" style="justify-content:space-between">
+      <div><h2 id="schedTitle">Mavsumiy sug'orish jadvali</h2><p class="sub" id="schedSub">—</p></div>
+      <button class="btn ghost" id="csvBtn" type="button">CSV yuklab olish</button>
+    </div>
+    <div class="tablebox"><table id="sched"><thead><tr><th>Sana</th><th>Ekin fazasi</th><th>Sof norma, mm</th><th>Daladan olish, m³/ga</th><th>Jami, m³</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <div class="two">
+    <section class="panel" aria-labelledby="satTitle">
+      <h2 id="satTitle">Sun'iy yo'ldosh ko'rsatkichlari</h2>
+      <p class="sub" id="satSub">Tahlil hali bajarilmagan.</p>
+      <table class="compare" id="satTable"></table>
+    </section>
+    <section class="panel" aria-labelledby="calTitle">
+      <h2 id="calTitle">Sho'rlanish kalibrovkasi</h2>
+      <p class="sub">Laboratoriya natijasini (ECe) kiriting va namuna olingan joyni xaritada bosing. Kamida 3 ta namunadan keyin ECe butun dala bo'yicha sun'iy yo'ldoshdan hisoblanadi.</p>
+      <div class="row">
+        <label class="inline">ECe, dS/m <input id="sampleEce" type="number" min="0" step="0.1" value="4"></label>
+        <button class="btn small" id="sampleBtn" type="button">Xaritada joyini belgilash</button>
+      </div>
+      <table class="compare" id="sampleTable"></table>
+      <p class="note" id="calOut"></p>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:24px" aria-labelledby="aiTitle">
+    <h2 id="aiTitle">Agronom tavsiyasi</h2>
+    <p class="sub" id="aiSub">Barcha hisob natijalari asosida fermerga oddiy tilda yozilgan tavsiya.</p>
+    <button class="btn" id="aiBtn" type="button">Tavsiya yozish</button>
+    <p class="note" id="aiNote"></p>
+    <div id="aiOut"></div>
+  </section>
+
+  <section class="method" aria-label="Hisoblash usuli va manbalar">
+    <div><h3>Suv ehtiyoji</h3><p>Kunlik etalon bug'lanish ET₀ — FAO Penman–Monteith (Open-Meteo, ERA5 reanalizi), ekin koeffitsienti Kc — FAO-56 jadvali: ETc = Kc × ET₀. Internet bo'lmasa, Hargreaves–Samani formulasi va ko'p yillik o'rtachalarga o'tiladi.</p></div>
+    <div><h3>Sug'orish vaqti</h3><p>Kunlik tuproq suv balansi: TAW = 1000·(θFC − θWP)·Zr, RAW = p·TAW. Tuproq sensori ulangan bo'lsa, joriy namlik to'g'ridan-to'g'ri o'lchanadi va 16 kunlik prognoz bilan keyingi sug'orish sanasi aniqlanadi.</p></div>
+    <div><h3>Sho'rlanish</h3><p>Sentinel-2 L2A: NDVI va sho'rlanish indeksi SI = √(Blue·Red), bulutlar SCL bilan chiqariladi. ECe = a + b·SI lab namunalari bo'yicha kalibrovkalanadi. Hosil yo'qotish — FAO-29: Y = b(ECe − a); yuvish ulushi LR = ECw / (5·ECe<sub>chegara</sub> − ECw).</p></div>
+  </section>
+
+  <footer>AquaField v1.0 · Ma'lumot manbalari: Copernicus Sentinel-2 (Element 84 Earth Search, AWS Open Data), Open-Meteo, FAO-56, FAO-29. Xarita: Esri World Imagery.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/model.js"></script>
+<script src="js/api.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/map.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

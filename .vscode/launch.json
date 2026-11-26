@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "AquaField: serverni ishga tushirish",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/main.py",
+      "console": "integratedTerminal",
+      "justMyCode": true
+    },
+    {
+      "name": "AquaField: sensor simulyatori",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/tools/sensor_simulator.py",
+      "args": ["--field", "1"],
+      "console": "integratedTerminal"
+    }
+  ]
+}
